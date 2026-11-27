@@ -212,7 +212,14 @@ if (( GROUP_INLINE )); then
   if (( INLINE_CREDIT )); then award 2 2 "헤더가드 (main.cpp 안에 정의 -> 해당 없음, 인정)"
   else award 0 2 "헤더가드 (bookGroup.h 로 분리하지 않음 -> 감점)"; fi
 else chk 2 "헤더가드 (#pragma once 또는 #ifndef/#define/#endif)" rxs "$GNC" "$GUARD_RX"; fi
-chk 3 "상수 max(maxBook) = 100 선언"                         rxs "$GS" '\b(?:const|constexpr)\b[^;{}()]*\b(?:max|maxBook)\s*(?:=\s*100|\{\s*100\s*\})\s*;'
+# 상수 = 100 선언: 이름이 max/maxBook 이면 3점, 다른 이름이면 1점 감점(2점), 선언 없으면 0점
+if rxs "$GS" '\b(?:const|constexpr)\b[^;{}()]*\b(?:max|maxBook)\s*(?:=\s*100|\{\s*100\s*\})\s*;'; then
+  award 3 3 "상수 max(maxBook) = 100 선언"
+elif rxs "$GS" '\b(?:const|constexpr)\b[^;{}()]*\b[A-Za-z_]\w*\s*(?:=\s*100|\{\s*100\s*\})\s*;'; then
+  award 2 3 "상수 max(maxBook) = 100 선언 (max 를 다른 이름으로 선언 -> 1점 감점)"
+else
+  award 0 3 "상수 max(maxBook) = 100 선언"
+fi
 chk 2 "namespace 이름이 이름+학번 형태"                       ns_valid "$GRP_NS"
 chk 2 "namespace 안에 class bookGroup 정의"                   rxs "$GRP_NS_BODY" '\bclass\s+bookGroup\b'
 chk 2 "멤버: std::string groupName"                           rxs "$GS" '\bstd::string\s+groupName\b'
@@ -221,7 +228,16 @@ chk 2 "멤버: int n(numOfBook)"                                rxs "$GS" "\\bin
 
 CTOR=$(ctor_text "$GS")
 chk 1 "생성자: 매개변수 1개 (string)"                         rxs "$GS" '\bbookGroup\s*\(\s*(?:const\s+)?(?:std::)?string\b[^,()]*\)\s*[:{]'
-chk 2 "생성자: groupName 초기화"                              rxs "$CTOR" '\bgroupName\s*(?:[\({]\s*\w+\s*[\)}]|=\s*\w+)'
+# groupName 초기화: 생성자가 정상(매개변수로 초기화)이면 2점, 생성자를 잘못 만들었어도 groupName{} 등 초기화가 있으면 1점
+if rxs "$CTOR" '\bgroupName\s*(?:[\({]\s*\w+\s*[\)}]|=\s*\w+)'; then
+  award 2 2 "생성자: groupName 초기화"
+elif rxs "$CTOR" '\bgroupName\s*(?:[\({][^)}]*[\)}]|=\s*[^;]+;)' \
+  || rxs "$GS" '[:,]\s*groupName\s*[\({]' \
+  || rxs "$GS" '\bstring\s+groupName\s*(?:\{|=)'; then
+  award 1 2 "생성자: groupName 초기화 (생성자가 올바르지 않으나 groupName{} 등 초기화는 있음 -> 1점)"
+else
+  award 0 2 "생성자: groupName 초기화"
+fi
 if rxs "$CTOR" "\\b$NAMEN\\s*(?:[\\({]\\s*0\\s*[\\)}]|=\\s*0\\b)" \
    || rxs "$GS" "\\bint\\s+$NAMEN\\s*(?:=\\s*0|\\{\\s*0?\\s*\\})\\s*;"; then
   award 2 2 "생성자: n(numOfBook)을 0으로 초기화"
@@ -295,7 +311,14 @@ delete_ok() { [[ -n "$PTR" ]] && rxs "$MT" "\\bdelete\\s*\\(?\\s*$PTR\\s*\\)?\\s
 group_inc_ok() { if (( GROUP_INLINE )); then (( INLINE_CREDIT )); else rxs "$MNC" '^\s*#\s*include\s*"bookGroup\.h"'; fi; }
 if (( GROUP_INLINE )); then chk 2 "#include \"bookGroup.h\" (bookGroup.h 로 분리하지 않음 -> 감점)" group_inc_ok
 else chk 2 "#include \"bookGroup.h\"" group_inc_ok; fi
-chk 2 "main 함수 존재"                                       rxs "$MS" '\bint\s+main\s*\('
+# int main() 이면 2점, int 없이 main() 만 있으면 1점
+if rxs "$MS" '\bint\s+main\s*\('; then
+  award 2 2 "main 함수 존재 (int main)"
+elif rxs "$MS" '\bmain\s*\('; then
+  award 1 2 "main 함수 존재 (int 없이 main() 만 -> 1점)"
+else
+  award 0 2 "main 함수 존재 (int main)"
+fi
 obj_ge() { (( N_OBJ >= $1 )); }
 chk 1 "book 객체 1번째 선언 및 초기화 (발견: ${N_OBJ}개)" obj_ge 1
 chk 1 "book 객체 2번째 선언 및 초기화"                   obj_ge 2
